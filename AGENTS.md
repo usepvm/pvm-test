@@ -19,6 +19,14 @@ These instructions apply to automated coding agents working on PVM.
 - Do not claim tests passed unless they were actually executed.
 - Do not remove or weaken tests merely to make a change pass.
 
+## Code preservation
+
+- Never replace an entire existing test file when only a few tests need updating.
+- Preserve all existing tests unless the issue explicitly requires removing them.
+- Do not delete existing test cases to make new tests pass.
+- Review the final diff and ensure unrelated existing functionality and tests remain unchanged.
+- Keep changes focused and minimal.
+
 ## Dependencies and scope
 
 - Do not add dependencies unless necessary and justified.

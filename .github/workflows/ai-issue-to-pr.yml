@@ -67,12 +67,6 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Create Python environment
-        run: |
-          python -m venv .venv
-          source .venv/bin/activate
-          python -m pip install --upgrade pip setuptools wheel
-
       - name: Install Aider
         shell: bash
         run: |
@@ -153,7 +147,6 @@ jobs:
         shell: bash
         env:
           OLLAMA_API_BASE: http://127.0.0.1:11434
-          AIDER_CACHE_DIR: /tmp/aider-cache
         run: |
           aider \
             --model ollama_chat/qwen2.5-coder:3b \
@@ -161,39 +154,46 @@ jobs:
             --no-auto-commits \
             --no-auto-lint \
             --no-auto-test \
-            --no-gitignore \
             --no-show-model-warnings \
             --analytics-disable \
             --yes-always
+
       - name: Create patch artifact
         id: patch
         shell: bash
+        env:
+          BASE_SHA: ${{ github.sha }}
         run: |
-          # Remove temporary files generated during AI execution.
-          rm -rf .venv
+          set -euo pipefail
+
+          # Remove generated Aider files.
+          rm -rf .venv .aider.tags.cache.v4
           rm -f .aider.chat.history.md
 
-          # Remove Aider-generated files.
-          rm -rf .aider.tags.cache.v4
-          rm -f .aider.chat.history.md
-          # Include new, untracked project files in the diff.
+          # Include new, untracked files in the comparison.
           git add -N -- .
 
-          # Enforce protected workflow files.
+          # Compare everything against the original checkout.
+          # This captures committed, staged, unstaged and new files.
           python3 - <<'PY'
+          import os
           import subprocess
           import sys
 
+          base = os.environ["BASE_SHA"]
+
           changed = subprocess.check_output(
-              ["git", "diff", "--name-only", "-z"], text=True
+              ["git", "diff", "--name-only", "-z", base],
+              text=True
           ).split("\0")
 
           blocked = [
-              path for path in changed
-              if path.startswith(".github/workflows/")
-              or path == "CODEOWNERS"
-              or path.endswith("/CODEOWNERS")
-              or path == "AGENTS.md"
+              path for path in changed if path and (
+                  path.startswith(".github/workflows/")
+                  or path == "CODEOWNERS"
+                  or path.endswith("/CODEOWNERS")
+                  or path == "AGENTS.md"
+              )
           ]
 
           if blocked:
@@ -203,8 +203,9 @@ jobs:
               sys.exit(1)
           PY
 
-          git diff --check
-          git diff --binary --no-ext-diff > "$RUNNER_TEMP/agent.patch"
+          git diff --check "$BASE_SHA"
+
+          git diff --binary "$BASE_SHA" > "$RUNNER_TEMP/agent.patch"
 
           if [ -s "$RUNNER_TEMP/agent.patch" ]; then
             echo "has_changes=true" >> "$GITHUB_OUTPUT"
@@ -212,11 +213,11 @@ jobs:
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
             echo "The agent did not produce any changes."
           fi
-          echo "Agent result: $?"
-          echo "Patch exists: $(test -s "$RUNNER_TEMP/agent.patch" && echo yes || echo no)"
-          echo "Patch size: $(wc -c < "$RUNNER_TEMP/agent.patch") bytes"
-          echo "Has changes: $(cat "$GITHUB_OUTPUT")"
 
+          echo "Patch size: $(wc -c < "$RUNNER_TEMP/agent.patch") bytes"
+          echo "Changed files:"
+          git diff --name-only "$BASE_SHA"
+            
       - name: Upload generated patch
         if: steps.patch.outputs.has_changes == 'true'
         uses: actions/upload-artifact@v4
