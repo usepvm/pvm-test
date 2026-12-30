@@ -74,9 +74,13 @@ jobs:
           python -m pip install --upgrade pip setuptools wheel
 
       - name: Install Aider
+        shell: bash
         run: |
-          source .venv/bin/activate
-          python -m pip install aider-chat
+          python -m pip install --upgrade uv
+          uv python install 3.11
+          uv tool install --force --python 3.11 aider-chat
+          echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
+          aider --version
       - name: Build issue prompt
         shell: bash
         run: |
