@@ -669,3 +669,70 @@ Please see [CONTRIBUTING](CONTRIBUTING.md) for details.
 ## License
 
 The MIT License (MIT). Please see [License File](LICENSE) for more information.
+
+# PVM GitHub AI issue-to-PR workflow
+
+This setup automatically processes every newly opened human-authored issue in `usepvm/pvm` and, when it can make a change, opens a **draft** pull request.
+
+It uses:
+- Ollama with `qwen2.5-coder:7b` for local inference on the GitHub-hosted runner.
+- Aider as the coding agent.
+- A separate Windows job to run PVM's Pester tests under Windows PowerShell 5.1 and PowerShell 7.
+- GitHub's short-lived `GITHUB_TOKEN` to publish the draft PR.
+
+No Gemini/OpenAI/Anthropic API key, paid model, PAT, or self-hosted machine is required.
+
+## Files
+
+Copy these into the root of `usepvm/pvm`:
+
+- `.github/workflows/ai-issue-to-pr.yml`
+- `AGENTS.md`
+
+## GitHub settings
+
+1. Open `https://github.com/usepvm/pvm/settings/actions`.
+2. Under **Actions permissions**, ensure GitHub Actions are enabled.
+3. Under **Workflow permissions**, select **Read and write permissions** if the repository setting otherwise restricts the job-level token permissions.
+4. Enable **Allow GitHub Actions to create and approve pull requests**. The workflow only creates draft PRs; it never approves or merges them.
+
+The agent job itself has only read permissions. Write access is granted only to the final publishing job.
+
+## Trigger
+
+The workflow runs when a new issue is opened. It does not run for every edit or comment on an existing issue, which avoids repeated model runs and duplicate PRs. Bot-authored issues are skipped.
+
+## What happens
+
+1. The Ubuntu job downloads Ollama and the Qwen 2.5 Coder 7B model.
+2. Aider reads the repository and the issue, then edits the working tree.
+3. The workflow exports a patch. Changes to `.github/workflows/` and `CODEOWNERS` are blocked.
+4. A Windows job applies the patch and runs:
+   - `pvm.bat test --shell=powershell --pester=5.7.1`
+   - `pvm.bat test --shell=pwsh --pester=5.7.1`
+5. A separate job creates a branch named `ai/issue-N` and opens a draft PR. The PR is created even if tests fail, but the test result is clearly reported in the PR body.
+
+If the agent produces no changes, no PR is opened.
+
+## Re-running an issue
+
+The workflow intentionally refuses to overwrite an existing `ai/issue-N` branch. Review or close the existing PR and delete its branch before manually rerunning the workflow for that issue.
+
+## Cost and performance
+
+For a public repository, GitHub's standard hosted runners are free. Model inference is local to the runner, so there is no hosted AI API quota or inference bill. The 7B model runs on CPU and can be slow; quality is not comparable to larger hosted coding models. Each run still has GitHub Actions execution-time and platform limits.
+
+## Security notes
+
+- The issue is untrusted input.
+- The model job has read-only repository permissions and checkout credentials are not persisted.
+- The model job receives no API keys or write token.
+- The patch is transferred as an artifact to separate jobs.
+- Only the publishing job receives `contents: write` and `pull-requests: write`.
+- The workflow never merges a PR.
+- Review all generated code before merging.
+- PR workflows created using `GITHUB_TOKEN` may require manual approval before their checks run.
+
+## Important
+
+This is a practical experimental setup. A small local model can misunderstand issues, make incomplete fixes, or fail to finish within the job timeout. Treat every PR as an untrusted proposal and review it.
