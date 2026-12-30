@@ -222,13 +222,47 @@ jobs:
     name: Test patch on Windows
     needs: agent
     if: needs.agent.result == 'success' && needs.agent.outputs.has_changes == 'true'
-    runs-on: windows-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            shell: powershell
+            psVersion: "5.1"
+            pesterVersion: "5.7.1"
+
+          - os: windows-2025
+            shell: pwsh
+            psVersion: "7"
+            pesterVersion: "5.7.1"
+
+          - os: windows-2022
+            shell: powershell
+            psVersion: "5.1"
+            pesterVersion: "5.7.1"
+
+          - os: windows-2022
+            shell: pwsh
+            psVersion: "7"
+            pesterVersion: "5.7.1"
+
+          - os: windows-2025
+            shell: pwsh
+            psVersion: "7"
+            pesterVersion: "6.0.0"
+
     permissions:
       contents: read
 
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+
     steps:
-      - name: Check out repository
+      - name: Checkout repository
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.repository.default_branch }}
@@ -246,27 +280,36 @@ jobs:
           git apply --check "$env:RUNNER_TEMP/agent-output/agent.patch"
           git apply --binary "$env:RUNNER_TEMP/agent-output/agent.patch"
 
-      - name: Install Pester 5.7.1 for Windows PowerShell
-        shell: powershell
+      - name: Install Pester ${{ matrix.pesterVersion }}
         run: |
-          Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
-          Install-Module -Name Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -SkipPublisherCheck
+          $module = Get-Module -ListAvailable -Name Pester |
+            Where-Object { $_.Version -eq [version]"${{ matrix.pesterVersion }}" }
 
-      - name: Run PVM tests with Windows PowerShell 5.1
-        shell: powershell
-        run: |
-          .\pvm.bat test --shell=powershell --pester=5.7.1
+          if (-not $module) {
+            Install-Module -Name Pester `
+              -RequiredVersion "${{ matrix.pesterVersion }}" `
+              -Force -SkipPublisherCheck -AllowClobber
+          }
 
-      - name: Install Pester 5.7.1 for PowerShell 7
-        shell: pwsh
-        run: |
-          Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
-          Install-Module -Name Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -SkipPublisherCheck
+          Import-Module Pester -RequiredVersion "${{ matrix.pesterVersion }}"
 
-      - name: Run PVM tests with PowerShell 7
-        shell: pwsh
+      - name: Setup PVM
         run: |
-          .\pvm.bat test --shell=pwsh --pester=5.7.1
+          .\pvm.bat setup
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "PVM setup failed with exit code: $LASTEXITCODE"
+          }
+
+      - name: Run tests
+        run: |
+          .\pvm.bat test --coverage=85 --sort=coverage --group=folder --shell="${{ matrix.shell }}" --pester="${{ matrix.pesterVersion }}"
+
+          $exitCode = $LASTEXITCODE
+
+          if ($exitCode -ne 0) {
+            throw "PVM tests failed with exit code: $exitCode"
+          }
 
   publish:
     name: Open draft pull request
