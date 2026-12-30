@@ -153,6 +153,7 @@ jobs:
         shell: bash
         env:
           OLLAMA_API_BASE: http://127.0.0.1:11434
+          AIDER_CACHE_DIR: /tmp/aider-cache
         run: |
           aider \
             --model ollama_chat/qwen2.5-coder:3b \
@@ -172,6 +173,9 @@ jobs:
           rm -rf .venv
           rm -f .aider.chat.history.md
 
+          # Remove Aider-generated files.
+          rm -rf .aider.tags.cache.v4
+          rm -f .aider.chat.history.md
           # Include new, untracked project files in the diff.
           git add -N -- .
 
