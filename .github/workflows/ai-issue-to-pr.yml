@@ -76,11 +76,27 @@ jobs:
       - name: Install Aider
         shell: bash
         run: |
+          set -euxo pipefail
+
+          # Install uv and a managed Python 3.11.
           python -m pip install --upgrade uv
           uv python install 3.11
-          uv tool install --force --python 3.11 aider-chat
+
+          # Resolve the exact Python executable.
+          PYTHON311="$(uv python find 3.11)"
+
+          echo "Selected Python: $PYTHON311"
+          "$PYTHON311" --version
+          "$PYTHON311" -c "import sys, platform; print(sys.executable); print(platform.machine())"
+
+          # Install Aider using that exact interpreter.
+          uv tool install --force --python "$PYTHON311" --verbose aider-chat
+
+          # Make Aider available in subsequent workflow steps.
           echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
+
           aider --version
+
       - name: Build issue prompt
         shell: bash
         run: |
