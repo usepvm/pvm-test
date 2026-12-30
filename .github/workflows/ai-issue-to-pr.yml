@@ -212,6 +212,10 @@ jobs:
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
             echo "The agent did not produce any changes."
           fi
+          echo "Agent result: $?"
+          echo "Patch exists: $(test -s "$RUNNER_TEMP/agent.patch" && echo yes || echo no)"
+          echo "Patch size: $(wc -c < "$RUNNER_TEMP/agent.patch") bytes"
+          echo "Has changes: $(cat "$GITHUB_OUTPUT")"
 
       - name: Upload generated patch
         if: steps.patch.outputs.has_changes == 'true'
@@ -221,6 +225,11 @@ jobs:
           path: ${{ runner.temp }}/agent.patch
           if-no-files-found: error
           retention-days: 1
+      - name: Debug agent outputs
+        if: always()
+        shell: bash
+        run: |
+          echo "Patch output: ${{ steps.patch.outputs.has_changes }}"
 
   test:
     name: Test patch on Windows
