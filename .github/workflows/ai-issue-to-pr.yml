@@ -132,7 +132,7 @@ jobs:
       - name: Implement issue with local Aider model
         shell: bash
         run: |
-          /tmp/aider-venv/bin/aider \
+          aider \
             --model ollama_chat/qwen2.5-coder:7b \
             --message-file /tmp/issue-prompt.md \
             --no-auto-commits \
