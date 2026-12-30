@@ -62,12 +62,18 @@ jobs:
 
           ollama pull qwen2.5-coder:7b
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
       - name: Install Aider
-        shell: bash
         run: |
-          python3 -m venv /tmp/aider-venv
-          /tmp/aider-venv/bin/python -m pip install --upgrade pip
-          /tmp/aider-venv/bin/pip install aider-chat
+          python -m pip install --upgrade pip setuptools wheel
+          python -m venv .venv
+          source .venv/bin/activate
+          python -m pip install --upgrade aider-chat
 
       - name: Build issue prompt
         shell: bash
