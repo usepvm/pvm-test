@@ -42,7 +42,7 @@ jobs:
         run: |
           nohup env \
             OLLAMA_HOST=127.0.0.1:11434 \
-            OLLAMA_CONTEXT_LENGTH=8192 \
+            OLLAMA_CONTEXT_LENGTH=4096 \
             OLLAMA_NUM_PARALLEL=1 \
             OLLAMA_MAX_LOADED_MODELS=1 \
             ollama serve > /tmp/ollama.log 2>&1 &
@@ -60,7 +60,7 @@ jobs:
             exit 1
           fi
 
-          ollama pull qwen2.5-coder:7b
+          ollama pull qwen2.5-coder:3b
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -151,25 +151,31 @@ jobs:
 
       - name: Implement issue with local Aider model
         shell: bash
+        env:
+          OLLAMA_API_BASE: http://127.0.0.1:11434
         run: |
           aider \
-            --model ollama_chat/qwen2.5-coder:7b \
+            --model ollama_chat/qwen2.5-coder:3b \
             --message-file /tmp/issue-prompt.md \
             --no-auto-commits \
             --no-auto-lint \
             --no-auto-test \
             --no-gitignore \
+            --no-show-model-warnings \
             --analytics-disable \
             --yes-always
-
       - name: Create patch artifact
         id: patch
         shell: bash
         run: |
-          # Include new, untracked files in the diff without staging their contents.
+          # Remove temporary files generated during AI execution.
+          rm -rf .venv
+          rm -f .aider.chat.history.md
+
+          # Include new, untracked project files in the diff.
           git add -N -- .
 
-          # Enforce protected workflow files even if the model tried to edit them.
+          # Enforce protected workflow files.
           python3 - <<'PY'
           import subprocess
           import sys
@@ -177,12 +183,15 @@ jobs:
           changed = subprocess.check_output(
               ["git", "diff", "--name-only", "-z"], text=True
           ).split("\0")
+
           blocked = [
               path for path in changed
               if path.startswith(".github/workflows/")
               or path == "CODEOWNERS"
               or path.endswith("/CODEOWNERS")
+              or path == "AGENTS.md"
           ]
+
           if blocked:
               print("::error::The agent attempted to modify protected files:")
               for path in blocked:
